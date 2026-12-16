@@ -1,58 +1,44 @@
 #!/bin/sh
-# Install mdw into a prefix (default ~/.local):
-#   PREFIX/bin/mdw
-#   PREFIX/lib/mdw/*.py
-#   PREFIX/share/mdw/styles/*.json
-#
-# Usage: ./install.sh [--prefix DIR] [--uninstall]
+# Build mdw and copy the one executable into PREFIX/bin (default ~/.local/bin).
 set -eu
-
-PREFIX="${PREFIX:-$HOME/.local}"
-UNINSTALL=0
-while [ $# -gt 0 ]; do
+usage="Usage: ./install.sh [--prefix DIR] [--uninstall]"
+prefix=${PREFIX:-"$HOME/.local"}
+mode=install
+while [ "$#" -gt 0 ]; do
   case "$1" in
-    --prefix) PREFIX="$2"; shift 2 ;;
-    --prefix=*) PREFIX="${1#--prefix=}"; shift ;;
-    --uninstall) UNINSTALL=1; shift ;;
-    -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "unknown option: $1" >&2; exit 2 ;;
+    --prefix) [ "$#" -gt 1 ] || { echo "$usage" >&2; exit 2; }; prefix=$2; shift 2 ;;
+    --prefix=*) prefix=${1#--prefix=}; shift ;;
+    --uninstall) mode=uninstall; shift ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    *) echo "Unknown option $1. $usage" >&2; exit 2 ;;
   esac
 done
+case "$prefix" in /*) ;; *) echo "Use an absolute prefix" >&2; exit 2 ;; esac
+src=$(cd "$(dirname "$0")" && pwd)
+target="$prefix/bin/mdw"
 
-if [ "$UNINSTALL" = 1 ]; then
-  rm -f "$PREFIX/bin/mdw"
-  rm -rf "$PREFIX/lib/mdw" "$PREFIX/share/mdw"
-  echo "removed mdw from $PREFIX"
+# Never replace or remove some other program that happens to be called mdw.
+if [ -e "$target" ] || [ -L "$target" ]; then
+  if [ -L "$target" ] || [ ! -f "$target" ] || ! grep -q "mdw    Live Markdown reader\|^# mdw: a live" "$target"; then
+    echo "Left $target alone because it doesn't look like this mdw" >&2
+    exit 1
+  fi
+fi
+
+if [ "$mode" = uninstall ]; then
+  [ -e "$target" ] || { echo "Nothing to remove at $target"; exit 0; }
+  rm -f "$target"
+  echo "Removed $target"
   exit 0
 fi
 
-SRC=$(cd "$(dirname "$0")" && pwd)
-mkdir -p "$PREFIX/bin" "$PREFIX/lib/mdw" "$PREFIX/share/mdw/styles"
-cp "$SRC/bin/mdw" "$PREFIX/bin/mdw"
-chmod 755 "$PREFIX/bin/mdw"
-cp "$SRC"/lib/mdw/*.py "$PREFIX/lib/mdw/"
-cp "$SRC"/share/mdw/styles/*.json "$PREFIX/share/mdw/styles/"
-echo "installed mdw to $PREFIX/bin/mdw"
-
-# Dependency check: report, never fail.
-missing=0
-need() {  # $1 = command, $2 = why, $3 = install hint
-  if command -v "$1" >/dev/null 2>&1; then
-    printf '  ok       %s\n' "$1"
-  else
-    printf '  missing  %-8s %s (%s)\n' "$1" "$2" "$3"
-    missing=1
-  fi
-}
-echo "dependencies:"
-need zsh     "required, runs the viewer"             "brew install zsh"
-need python3 "required, runs the renderer"           "brew install python"
-need glow    "required for styled output"            "brew install glow"
-need fswatch "recommended, instant reload (else 0.5s polling)" "brew install fswatch"
-
+mkdir -p "$prefix/bin"
+stage=$(mktemp -d "$prefix/bin/.mdw.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+(cd "$src" && cargo install --path . --locked --no-track --root "$stage")
+mv -f "$stage/bin/mdw" "$target"
+echo "Installed $target"
 case ":$PATH:" in
-  *":$PREFIX/bin:"*) ;;
-  *) echo "note: $PREFIX/bin is not on your PATH; add it to your shell profile:"
-     echo "  export PATH=\"$PREFIX/bin:\$PATH\"" ;;
+  *":$prefix/bin:"*) ;;
+  *) echo "Add $prefix/bin to your PATH to run mdw from anywhere" ;;
 esac
-[ "$missing" = 0 ] || echo "install the missing tools above, then run: mdw README.md"

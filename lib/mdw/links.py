@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local markdown link lister for mdw's `l` key.
 
-list mode:  mdw_links.py list <file>
+list mode:  links.py list <file>
   -> one "idx<TAB>status<TAB>abspath<TAB>label" line per local .md reference,
      in document order, deduped by resolved path. status is ok or missing
      (missing lines carry the raw reference in the abspath column).
@@ -20,14 +20,26 @@ itself, so resolution is a cascade:
 """
 import os
 import re
+import signal
 import subprocess
 import sys
 from urllib.parse import unquote
 
-ROOT = os.path.expanduser(os.environ.get("MDW_LINK_ROOT", ""))
-PRUNE = ("Archive", "node_modules", ".git", ".venv")
+ROOT = os.environ.get("MDW_LINK_ROOT", "")
+if ROOT:
+    ROOT = os.path.abspath(os.path.expanduser(ROOT))
+try:
+    MAX_BYTES = min(max(1, int(os.environ.get("MDW_MAX_BYTES", ""))), 128 << 20)
+except ValueError:
+    MAX_BYTES = 1 << 20
+PRUNE = ("node_modules", ".git", ".venv")
 
-MD_LINK = re.compile(r'\[([^\]]*)\]\(\s*<?([^)>\s]+\.md)(?:#[^)\s>]*)?>?(?:\s+"[^"]*")?\s*\)', re.I)
+MD_LINK = re.compile(
+    r'\[((?:[^\[\]`]|`[^`\n]*`)*)\]\(\s*'
+    r'(?:<([^<>\n]+\.md)(?:#[^<>\n]*)?>|([^)<>\s]+\.md)(?:#[^)\s>]*)?)'
+    r'(?:\s+"[^"]*")?\s*\)',
+    re.I,
+)
 AUTOLINK = re.compile(r'<([^<>\s]+\.md)>', re.I)
 CODE = re.compile(r'`([^`\n]+\.md)`', re.I)
 BARE = re.compile(r'(?<![\w/.~-])((?:~|\.{1,2})?/?[\w.-]+(?:/[\w.-]+)*\.md)\b', re.I)
@@ -46,7 +58,7 @@ def refs(text):
         hits = []
         taken = []
         for m in MD_LINK.finditer(ln):
-            hits.append((m.start(), m.group(2), m.group(1).strip()))
+            hits.append((m.start(), m.group(2) or m.group(3), m.group(1).strip()))
             taken.append(m.span())
         for rx in (AUTOLINK, CODE):
             for m in rx.finditer(ln):
@@ -98,7 +110,7 @@ def index():
             cmd += ["-name", name]
         cmd += [")", "-prune", "-o", "-name", "*.md", "-type", "f", "-print"]
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
             _index = res.stdout.splitlines()
         except Exception:
             _index = []
@@ -128,10 +140,16 @@ def main():
     if len(sys.argv) < 3 or sys.argv[1] != "list":
         print(__doc__, file=sys.stderr)
         return 2
+    signal.alarm(5)  # the reader waits for this, so never run longer
     doc = os.path.abspath(sys.argv[2])
     docdir = os.path.dirname(doc)
     try:
-        text = open(doc, encoding="utf-8", errors="replace").read()
+        with open(doc, "rb") as f:
+            data = f.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            # A path cut in half could name some other file, so drop that line.
+            data = data[:MAX_BYTES].rpartition(b"\n")[0]
+        text = data.decode("utf-8", "replace")
     except OSError:
         return 1
     seen = set()

@@ -1,0 +1,40 @@
+{
+  "Day": {
+    "body": "#584F47",
+    "strong": "#3F332C",
+    "dim": "#6E615B",
+    "rule": "#DFD0C0",
+    "title": "#A14659",
+    "accent": "#924654",
+    "warm": "#86552C",
+    "link": "#4A627C",
+    "select": "#E2EED9",
+    "code": "#F9E5E1",
+    "add_bg": "#EAF0E2",
+    "del_bg": "#F9E6E0",
+    "add": "#50683D",
+    "del": "#963F50",
+    "key": "#53663F",
+    "variable": "#65504A",
+    "search": "#F9E1E3"
+  },
+  "Night": {
+    "body": "#EAE2D9",
+    "strong": "#FFF4E9",
+    "dim": "#BFB6B3",
+    "rule": "#53575C",
+    "title": "#F9ADBA",
+    "accent": "#F0A8AD",
+    "warm": "#F4CE95",
+    "link": "#B9D1F2",
+    "select": "#3A4B3E",
+    "code": "#403239",
+    "add_bg": "#343F36",
+    "del_bg": "#4A333B",
+    "add": "#C3DDA8",
+    "del": "#FFADB7",
+    "key": "#C3DCA8",
+    "variable": "#EDD8CF",
+    "search": "#563B47"
+  }
+}
